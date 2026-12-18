@@ -349,6 +349,31 @@ img{max-width:100%;height:auto}
 #page-product .aom0498-progress-card:nth-child(2):before{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20180%20150%22%20fill%3D%22none%22%3E%3Ccircle%20cx%3D%22102%22%20cy%3D%2274%22%20r%3D%2257%22%20fill%3D%22%23dcecf3%22%20opacity%3D%22.64%22%2F%3E%3Ccircle%20cx%3D%22102%22%20cy%3D%2274%22%20r%3D%2244%22%20stroke%3D%22%23b9d9e5%22%20stroke-width%3D%224%22%20opacity%3D%22.82%22%2F%3E%3Cpath%20d%3D%22M58%2074h88M102%2030c17%2017%2017%2071%200%2088M102%2030c-17%2017-17%2071%200%2088M66%2049c23%2013%2049%2013%2072%200M66%2099c23-13%2049-13%2072%200%22%20stroke%3D%22%23b4d5e2%22%20stroke-width%3D%223.5%22%20opacity%3D%22.8%22%2F%3E%3C%2Fsvg%3E")!important}
 #page-product .aom0498-progress-card:nth-child(3):before{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20180%20150%22%20fill%3D%22none%22%3E%3Cpath%20d%3D%22m25%2058%2026-25%2034%2011%2014-2%2036%2023-18%2018-22-12-21%2018-18-13-17%207-21-25z%22%20fill%3D%22%23dcecf3%22%20opacity%3D%22.68%22%2F%3E%3Cpath%20d%3D%22m51%2043%2028%2022%2018-3%2018%2014M68%2089l14%2011%2015-13M84%2076l18%2014%2014-11M101%2065l18%2015%2015-12%22%20stroke%3D%22%23a9cedd%22%20stroke-width%3D%226%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20opacity%3D%22.86%22%2F%3E%3Cpath%20d%3D%22m22%2055%2022-21%2019%2012-24%2025zM137%2061l18%2017-19%2021-18-17z%22%20fill%3D%22%23c9e1eb%22%20opacity%3D%22.8%22%2F%3E%3C%2Fsvg%3E")!important}
 #page-product .aom0498-progress-card>*{position:relative!important;z-index:1!important}
+
+/* Final mobile hero proportion and seamless artwork transition */
+@media(max-width:699px){
+  #page-product .ip-hero{
+    height:580px!important;
+    min-height:580px!important;
+    max-height:580px!important;
+    background-size:auto 330px!important;
+    background-position:right bottom!important;
+    background-repeat:no-repeat!important;
+    background-color:#0a385b!important;
+  }
+  #page-product .ip-hero:after{
+    background:
+      linear-gradient(180deg,#0a385b 0%,#0a385b 36%,rgba(10,56,91,.94) 43%,rgba(10,56,91,.64) 50%,rgba(10,56,91,.20) 58%,rgba(10,56,91,0) 66%),
+      linear-gradient(90deg,rgba(5,35,59,.16) 0%,rgba(5,42,68,.04) 60%,rgba(5,42,68,0) 100%)!important;
+  }
+}
+#page-product .aom0498-progress-card:nth-child(3):before{
+  background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20180%20150%22%20fill%3D%22none%22%3E%3Cpath%20d%3D%22M12%2062%2043%2034l31%2013-25%2034-20%2014L12%2062Z%22%20fill%3D%22%23d9eaf1%22%20opacity%3D%22.72%22%2F%3E%3Cpath%20d%3D%22m168%2062-31-28-31%2013%2025%2034%2020%2014%2017-33Z%22%20fill%3D%22%23d9eaf1%22%20opacity%3D%22.72%22%2F%3E%3Cpath%20d%3D%22m43%2048%2025%2013%2013-7c5-3%2010-2%2014%202l23%2021c4%204%202%2010-3%2012-3%201-6%200-9-2l-14-11%2013%2012c4%204%201%2011-4%2012-3%201-6%200-9-2L79%2092c4%204%202%2010-3%2012-3%201-6%200-9-2L51%2087l-8-9%22%20stroke%3D%22%23a9cedd%22%20stroke-width%3D%227%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20opacity%3D%22.92%22%2F%3E%3Cpath%20d%3D%22m137%2048-24%2013-11-6c-5-3-10-2-14%202L72%2070c-4%204-2%2010%203%2012%203%201%206%200%209-2l14-10-13%2012c-4%204-1%2011%204%2012%203%201%206%200%209-2l15-12c-4%204-2%2010%203%2012%203%201%206%200%209-2l16-14%208-8%22%20stroke%3D%22%23a9cedd%22%20stroke-width%3D%227%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20opacity%3D%22.92%22%2F%3E%3Cpath%20d%3D%22m12%2062%2017%2027M168%2062l-17%2027%22%20stroke%3D%22%23b9d9e5%22%20stroke-width%3D%225%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E")!important;
+  background-size:contain!important;
+  background-position:right top!important;
+  background-repeat:no-repeat!important;
+  opacity:.52!important;
+}
 </style>
 </head>
 <body class="inner-mode" id="top">
