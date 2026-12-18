@@ -429,6 +429,19 @@ img{max-width:100%;height:auto}
   background-image:none!important;
   opacity:0!important;
 }
+
+/* Definitively suppress decorative pseudo-elements on all three progress cards. */
+#page-product .aom0498-progress-grid > article.aom0498-progress-card::before,
+#page-product .aom0498-progress-grid > article.aom0498-progress-card::after{
+  content:none!important;
+  display:none!important;
+  background:none!important;
+  background-image:none!important;
+  opacity:0!important;
+}
+#page-product .aom0498-progress-grid > article.aom0498-progress-card{
+  background-image:none!important;
+}
 </style>
 </head>
 <body class="inner-mode" id="top">
