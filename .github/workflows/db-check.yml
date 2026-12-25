@@ -1,4 +1,4 @@
-name: Database connectivity check (read only)
+name: Database TLS check (no login)
 on:
   workflow_dispatch:
 permissions: {}
@@ -6,41 +6,26 @@ jobs:
   check:
     if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 2
     steps:
-      - name: Connect and run read-only sanity queries
-        shell: bash
+      - name: Verify MySQL TLS without authentication
+        shell: python
         env:
-          DB_PASSWORD: ${{ secrets.FTP_CHECK_PASSWORD }}
+          TARGET: ${{ secrets.DB_HOST }}
         run: |
-          python -m pip install --quiet mysql-connector-python
-          python - <<'PY'
-          import os, sys, mysql.connector
-          cfg = {
-              "host": "hdm70519266.my3w.com",
-              "port": 3306,
-              "user": "hdm70519266",
-              "password": os.environ["DB_PASSWORD"],
-              "database": "hdm70519266",
-              "connection_timeout": 12,
-          }
-          conn = None
+          import os, hashlib, subprocess, sys
+          host = os.environ["TARGET"].strip().lower()
+          if hashlib.sha256(host.encode()).hexdigest() != "391a3b7c07603ea6f9e3465538c72802c85fc04e2e329a37e6f983181e452bf6":
+              sys.exit("Set DB_HOST to the approved database hostname")
           try:
-              conn = mysql.connector.connect(**cfg)
-              print("Database authentication succeeded")
-              cur = conn.cursor()
-              cur.execute("SELECT 1")
-              print("SELECT 1:", cur.fetchone()[0])
-              cur.execute("SELECT DATABASE()")
-              print("Selected database:", cur.fetchone()[0])
-              cur.close()
-          except Exception as e:
-              print("Database check failed:", type(e).__name__)
-              if getattr(e, "errno", None):
-                  print("MySQL error code:", e.errno)
-              sys.exit(1)
-          finally:
-              if conn is not None and conn.is_connected():
-                  conn.close()
-                  print("Connection closed")
-          PY
+              r = subprocess.run(["openssl","s_client","-starttls","mysql","-connect",host+":3306","-servername",host,"-verify_hostname",host,"-verify_return_error","-brief"],input=b"",capture_output=True,timeout=18)
+          except subprocess.TimeoutExpired:
+              sys.exit("Connection timed out")
+          msg = (r.stdout+r.stderr).decode(errors="ignore").lower()
+          if "connection established" in msg and "verification: ok" in msg:
+              print("Verified TLS, no login attempted")
+          else:
+              for reason in ["hostname mismatch","certificate has expired","self-signed certificate","unable to get local issuer certificate","certificate verify failed","does not support ssl","doesn't support ssl","unsupported protocol","alert protocol version","no suitable signature algorithm","dh key too small","legacy renegotiation","handshake failure","wrong version number","unexpected eof","connection refused","name or service not known","connection reset","mysql packet"]:
+                  if reason in msg:
+                      sys.exit(reason)
+              sys.exit("No verified TLS connection; no login attempted")
