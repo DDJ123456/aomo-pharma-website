@@ -1,30 +1,40 @@
-name: FTP connectivity check (no login)
+name: FTP login check (read only)
 on:
   workflow_dispatch:
 permissions: {}
 jobs:
   check:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: Check FTP and TLS without login
+      - name: Test plain FTP login and current directory only
         shell: python
         env:
           TARGET: ${{ secrets.FTP_HOST }}
+          CHECK_PASSWORD: ${{ secrets.FTP_CHECK_PASSWORD }}
         run: |
-          import hashlib, os, sys, ftplib, ssl
-          host = os.environ["TARGET"].strip().lower()
+          import ftplib, hashlib, os, sys
+          host = os.environ.pop("TARGET").strip().lower()
+          password = os.environ.pop("CHECK_PASSWORD")
           if hashlib.sha256(host.encode()).hexdigest() != "11df425e4490c2a18e6e28967294844df607b2fe3d88110bbbbf4ecdfd4a38a0":
-              sys.exit("Set FTP_HOST to the approved hostname only.")
-          ftp = ftplib.FTP_TLS(context=ssl.create_default_context(),timeout=12)
+              sys.exit("Unexpected host")
+          if not password or any(c in password for c in "\r\n"):
+              sys.exit("Missing or invalid check password")
+          ftp = ftplib.FTP(timeout=12)
+          phase = "connect"
           try:
-              ftp.connect(host,21)
-              print("FTP connected. Testing AUTH TLS without credentials.")
-              ftp.auth()
-              print("Verified TLS:",ftp.sock.version())
-          except ftplib.error_perm as exc:
-              sys.exit("FTP command rejected with status "+str(exc)[:3]+". No credentials sent.")
+              ftp.connect(host, 21)
+              phase = "login"
+              ftp.login(host.split(".")[0], password)
+              print("Login succeeded")
+              phase = "PWD"
+              ftp.pwd()
+              print("PWD succeeded")
+              phase = "QUIT"
+              ftp.quit()
           except Exception as exc:
-              sys.exit(type(exc).__name__+" during FTP/TLS check. No credentials sent.")
+              code = str(exc)[:3] if isinstance(exc, ftplib.Error) else ""
+              sys.exit(phase + " failed: " + type(exc).__name__ + (" " + code if code.isdigit() else ""))
           finally:
               ftp.close()
