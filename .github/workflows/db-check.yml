@@ -1,4 +1,4 @@
-name: Certificate and database recheck
+name: Database TLS check (no login)
 on:
   workflow_dispatch:
 permissions: {}
@@ -6,147 +6,26 @@ jobs:
   check:
     if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 2
     steps:
-      - name: Verify HTTPS mapping and PHP database access
+      - name: Verify MySQL TLS without authentication
         shell: python
         env:
-          DB_HOST: ${{ secrets.DB_HOST }}
-          TARGET: ${{ secrets.FTP_HOST }}
-          CHECK_PASSWORD: ${{ secrets.FTP_CHECK_PASSWORD }}
+          TARGET: ${{ secrets.DB_HOST }}
         run: |
-          import ftplib, hashlib, os, sys
-          host = os.environ.pop("TARGET").strip().lower()
-          password = os.environ.pop("CHECK_PASSWORD")
-          if hashlib.sha256(host.encode()).hexdigest() != "11df425e4490c2a18e6e28967294844df607b2fe3d88110bbbbf4ecdfd4a38a0":
-              sys.exit("Unexpected host")
-          if not password or any(c in password for c in "\r\n"):
-              sys.exit("Missing or invalid check password")
-          import secrets, http.client, io, time, urllib.parse, ssl, re
-          db=os.environ.pop("DB_HOST").lower().strip()
-          if hashlib.sha256(db.encode()).hexdigest()!="391a3b7c07603ea6f9e3465538c72802c85fc04e2e329a37e6f983181e452bf6":
-              sys.exit("Wrong DB host")
-          import subprocess, socket, datetime
-          print("UTC", datetime.datetime.now(datetime.timezone.utc).isoformat())
-          def probe(d,port,opts):
-              p=subprocess.run(["openssl","s_client","-connect",d+":"+str(port),"-servername",d,"-verify_hostname",d,"-showcerts"]+opts, input=b"",capture_output=True,timeout=13)
-              certs=re.findall(b"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----",p.stdout,re.S)
-              print("Certificates presented",len(certs))
-              if certs:
-                  print(subprocess.check_output(["openssl","x509","-noout","-dates"],input=certs[0]).decode().strip())
-              for reason in ["unsupported protocol","no peer certificate","certificate has expired","unable to get local issuer certificate","handshake failure","does not support ssl","alert protocol version"]:
-                  if reason in (p.stdout+p.stderr).decode(errors="ignore").lower():print(reason)
+          import os, hashlib, subprocess, sys
+          host = os.environ["TARGET"].strip().lower()
+          if hashlib.sha256(host.encode()).hexdigest() != "391a3b7c07603ea6f9e3465538c72802c85fc04e2e329a37e6f983181e452bf6":
+              sys.exit("Set DB_HOST to the approved database hostname")
           try:
-              print("MySQL handshake only")
-              probe(db,3306,["-starttls","mysql"])
-          except Exception as exc: print(type(exc).__name__)
-          usable=[]
-          for d in ("www.adamerck.net","adamerck.net"):
-              print(d)
-              try:
-                  probe(d,443,[])
-                  with socket.create_connection((d,443),timeout=9) as sock:
-                      with ssl.create_default_context().wrap_socket(sock,server_hostname=d): usable.append(d)
-              except Exception as exc: print(type(exc).__name__,getattr(exc,"verify_code",0))
-          if not usable: sys.exit("No verified HTTPS; stopped before FTP or database login")
-          root="/htdocs/public"
-          folder="/check-"+secrets.token_hex(18)
-          path=root+folder
-          token=secrets.token_hex(32)
-          marker=secrets.token_hex(24).encode()
-          def openftp():
-              ftp=ftplib.FTP(timeout=12)
-              ftp.connect(host,21)
-              ftp.login(host.split(".")[0],password)
-              ftp.cwd(root)
-              if ftp.pwd().rstrip("/")!=root: raise ValueError()
-              return ftp
-          def request(domain,name,fields=None):
-              c=http.client.HTTPSConnection(domain,443,timeout=10,context=ssl.create_default_context())
-              try:
-                  body=urllib.parse.urlencode(fields) if fields else None
-                  c.request("POST" if body else "GET",folder+"/"+name,body,{"Content-Type":"application/x-www-form-urlencoded","Cache-Control":"no-store"})
-                  resp=c.getresponse()
-                  if resp.status!=200:
-                      print("HTTP status",resp.status)
-                      return b""
-                  return resp.read(128)
-              finally:
-                  c.close()
-          def put(name,data):
-              files.append(name)
-              f.storbinary("STOR "+path+"/"+name,io.BytesIO(data))
-              out=io.BytesIO()
-              f.retrbinary("RETR "+path+"/"+name,out.write)
-              if out.getvalue()!=data: raise ValueError()
-          phase="FTP"
-          made=False
-          ok=False
-          files=[]
-          f=None
-          try:
-              f=openftp()
-              print("Temporary folder",path,flush=True)
-              f.mkd(path)
-              made=True
-              phase="HTTPS marker"
-              put("marker.txt",marker)
-              for domain in usable:
-                  try:
-                      if request(domain,"marker.txt")==marker: break
-                  except Exception as e:
-                      print("HTTPS",type(e).__name__,getattr(e,"verify_code",0))
-              else:
-                  raise ValueError()
-              print("PASS HTTPS mapping")
-              phase="PHP check"
-              php=r"""<?php
-          @ini_set('display_errors','0');
-          error_reporting(0);
-          header('Cache-Control: no-store');
-          header('Content-Type: text/plain');
-          if ($_SERVER['REQUEST_METHOD']!=='POST' || time()>EXPIRES || !isset($_POST['key']) || !is_string($_POST['key']) || hash('sha256',$_POST['key'])!=='TOKENHASH') { header('HTTP/1.1 404 Not Found'); exit; }
-          if (!isset($_POST['pw'])) exit('READY');
-          if (!is_string($_POST['pw']) || !@unlink(__FILE__)) exit('STOP');
-          if (!class_exists('PDO') || !in_array('mysql', PDO::getAvailableDrivers())) exit('NO_DRIVER');
-          $h='DBHOST';
-          $u=substr($h,0,strpos($h,'.'));
-          try {
-              $p=new PDO('mysql:host='.$h.';port=3306',$u,$_POST['pw'],array(PDO::ATTR_TIMEOUT=>6,PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION));
-              $s=$p->query('SELECT 1, VERSION()')->fetch(PDO::FETCH_NUM);
-              if ((int)$s[0]!==1 || !preg_match('/^[0-9]+\.[0-9]+/',$s[1],$m)) exit('QUERY_FAILED');
-              $q=$p->prepare('SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME=?');
-              $q->execute(array($u));
-              echo 'OK '.$m[0].' '.((int)$q->fetchColumn()===1?'MATCH':'UNKNOWN');
-              $p=null;
-          } catch (Exception $e) { echo 'DBERR '.(isset($e->errorInfo[1])?(int)$e->errorInfo[1]:(int)$e->getCode()); }
-          """.replace("TOKENHASH",hashlib.sha256(token.encode()).hexdigest()).replace("EXPIRES",str(int(time.time())+100)).replace("DBHOST",db).encode()
-              put("test.php",php)
-              if request(domain,"test.php",{"key":token})!=b"READY": raise ValueError()
-              print("PASS protected PHP")
-              phase="database"
-              result=request(domain,"test.php",{"key":token,"pw":password})
-              if not re.fullmatch(rb"OK \d+\.\d+ (MATCH|UNKNOWN)|DBERR \d+|NO_DRIVER|QUERY_FAILED|STOP",result): raise ValueError()
-              print("DB result",result.decode(),flush=True)
-              ok=result.startswith(b"OK ")
-          except Exception as e:
-              print("Failed at",phase,type(e).__name__)
-          finally:
-              if f: f.close()
-              if made:
-                  for attempt in range(2):
-                      try:
-                          f=openftp()
-                          for name in reversed(files):
-                              try: f.delete(path+"/"+name)
-                              except ftplib.error_perm as e:
-                                  if not str(e).startswith("550"): raise
-                          f.rmd(path)
-                          print("PASS cleanup")
-                          break
-                      except Exception as e:
-                          print("Cleanup attempt",attempt+1,type(e).__name__)
-                      finally:
-                          if f: f.close()
-                  else: sys.exit("Cleanup pending")
-          if not ok: sys.exit(1)
+              r = subprocess.run(["openssl","s_client","-starttls","mysql","-connect",host+":3306","-servername",host,"-verify_hostname",host,"-verify_return_error","-brief"],input=b"",capture_output=True,timeout=18)
+          except subprocess.TimeoutExpired:
+              sys.exit("Connection timed out")
+          msg = (r.stdout+r.stderr).decode(errors="ignore").lower()
+          if "connection established" in msg and "verification: ok" in msg:
+              print("Verified TLS, no login attempted")
+          else:
+              for reason in ["hostname mismatch","certificate has expired","self-signed certificate","unable to get local issuer certificate","certificate verify failed","does not support ssl","doesn't support ssl","unsupported protocol","alert protocol version","no suitable signature algorithm","dh key too small","legacy renegotiation","handshake failure","wrong version number","unexpected eof","connection refused","name or service not known","connection reset","mysql packet"]:
+                  if reason in msg:
+                      sys.exit(reason)
+              sys.exit("No verified TLS connection; no login attempted")
