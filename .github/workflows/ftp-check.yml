@@ -1,0 +1,27 @@
+name: FTP connectivity check (no login)
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Read FTP welcome code only
+        shell: python
+        env:
+          TARGET: ${{ secrets.FTP_HOST }}
+        run: |
+          import hashlib, os, socket, sys
+          host = os.environ["TARGET"].strip().lower()
+          if hashlib.sha256(host.encode()).hexdigest() != "11df425e4490c2a18e6e28967294844df607b2fe3d88110bbbbf4ecdfd4a38a0":
+              sys.exit("Set FTP_HOST to the approved hostname only.")
+          try:
+              with socket.create_connection((host, 21), timeout=12) as conn:
+                  print("TCP connected on port 21")
+                  code = conn.recv(4, socket.MSG_WAITALL)
+                  if code not in (b"220 ", b"220-"):
+                      sys.exit("No FTP 220 welcome received")
+                  print("FTP 220 received. No commands sent.")
+          except OSError as exc:
+              sys.exit(type(exc).__name__ + " during connectivity check")
