@@ -1,10 +1,6 @@
 name: MySQL TLS handshake diagnostic (no credentials)
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/db-network-diagnostic.yml'
 permissions: {}
 jobs:
   diagnose:
@@ -54,7 +50,7 @@ jobs:
                   sys.exit(3)
               client_caps=0x800|0x200|0x8000|0x80000
               sslreq=struct.pack("<IIB",client_caps,16777216,45)+bytes(23)
-              s.sendall(struct.pack("<I",len(sslreq))[:3]+b"\\x01"+sslreq)
+              s.sendall(struct.pack("<I",len(sslreq))[:3]+bytes([1])+sslreq)
               ctx=ssl.create_default_context()
               try:
                   t=ctx.wrap_socket(s,server_hostname=host)
