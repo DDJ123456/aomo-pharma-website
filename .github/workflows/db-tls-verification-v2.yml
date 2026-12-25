@@ -1,0 +1,65 @@
+name: MySQL TLS verification v2 (no credentials)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions: {}
+jobs:
+  diagnose:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Verify MySQL greeting and TLS without authentication
+        shell: python
+        env:
+          DB_HOST: ${{ secrets.DB_HOST }}
+        run: |
+          import os,socket,hashlib,struct,ssl,sys
+          host=os.environ["DB_HOST"].strip().lower()
+          if hashlib.sha256(host.encode()).hexdigest()!="391a3b7c07603ea6f9e3465538c72802c85fc04e2e329a37e6f983181e452bf6":
+              sys.exit("DB_HOST secret mismatch")
+          def packet(s):
+              h=b""
+              while len(h)<4:
+                  q=s.recv(4-len(h))
+                  if not q: raise RuntimeError("socket closed before packet header")
+                  h+=q
+              n=h[0]|(h[1]<<8)|(h[2]<<16)
+              p=b""
+              while len(p)<n:
+                  q=s.recv(n-len(p))
+                  if not q: raise RuntimeError("socket closed during packet")
+                  p+=q
+              return h[3],p
+          try:
+              s=socket.create_connection((host,3306),timeout=8); s.settimeout(8)
+              seq,p=packet(s)
+              if not p or p[0]!=10: raise RuntimeError("not MySQL protocol 10 greeting")
+              i=p.index(bytes([0]),1)+1
+              version=p[1:i-1].decode("ascii","replace")
+              i+=4+8+1
+              low=struct.unpack("<H",p[i:i+2])[0]; i+=2
+              i+=1+2
+              high=struct.unpack("<H",p[i:i+2])[0]
+              caps=low|(high<<16)
+              print("TCP 3306 reachable; MySQL version:",version[:60])
+              print("Server capability flags:",hex(caps))
+              if not caps & 0x800:
+                  print("CLIENT_SSL not advertised; credentials not sent")
+                  sys.exit(3)
+              req=struct.pack("<IIB",0x800|0x200|0x8000|0x80000,16777216,45)+bytes(23)
+              s.sendall(struct.pack("<I",len(req))[:3]+bytes([1])+req)
+              try:
+                  t=ssl.create_default_context().wrap_socket(s,server_hostname=host)
+                  print("TLS verified:",t.version(),"cipher:",t.cipher()[0])
+                  t.close()
+                  print("TLS handshake successful; no login attempted")
+              except ssl.SSLCertVerificationError as e:
+                  print("TLS certificate verification failed:",e.verify_code,e.verify_message)
+                  sys.exit(4)
+              except ssl.SSLError as e:
+                  print("TLS negotiation failed:",str(e)[:180])
+                  sys.exit(5)
+          except Exception as e:
+              print("Diagnostic failed:",type(e).__name__,str(e)[:180]); sys.exit(1)
