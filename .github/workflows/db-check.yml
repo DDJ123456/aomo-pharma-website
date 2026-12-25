@@ -1,0 +1,46 @@
+name: Database connectivity check (read only)
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Connect and run read-only sanity queries
+        shell: bash
+        env:
+          DB_PASSWORD: ${{ secrets.FTP_CHECK_PASSWORD }}
+        run: |
+          python -m pip install --quiet mysql-connector-python
+          python - <<'PY'
+          import os, sys, mysql.connector
+          cfg = {
+              "host": "hdm70519266.my3w.com",
+              "port": 3306,
+              "user": "hdm70519266",
+              "password": os.environ["DB_PASSWORD"],
+              "database": "hdm70519266",
+              "connection_timeout": 12,
+          }
+          conn = None
+          try:
+              conn = mysql.connector.connect(**cfg)
+              print("Database authentication succeeded")
+              cur = conn.cursor()
+              cur.execute("SELECT 1")
+              print("SELECT 1:", cur.fetchone()[0])
+              cur.execute("SELECT DATABASE()")
+              print("Selected database:", cur.fetchone()[0])
+              cur.close()
+          except Exception as e:
+              print("Database check failed:", type(e).__name__)
+              if getattr(e, "errno", None):
+                  print("MySQL error code:", e.errno)
+              sys.exit(1)
+          finally:
+              if conn is not None and conn.is_connected():
+                  conn.close()
+                  print("Connection closed")
+          PY
