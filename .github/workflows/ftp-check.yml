@@ -1,4 +1,4 @@
-name: FTP login check (read only)
+name: FTP isolated write check
 on:
   workflow_dispatch:
 permissions: {}
@@ -6,9 +6,9 @@ jobs:
   check:
     if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 4
     steps:
-      - name: Test plain FTP login and current directory only
+      - name: Verify temporary file operations and cleanup
         shell: python
         env:
           TARGET: ${{ secrets.FTP_HOST }}
@@ -21,20 +21,85 @@ jobs:
               sys.exit("Unexpected host")
           if not password or any(c in password for c in "\r\n"):
               sys.exit("Missing or invalid check password")
-          ftp = ftplib.FTP(timeout=12)
-          phase = "connect"
+          import io, secrets
+          root = "/htdocs/public"
+          folder = root + "/ftpcheck-" + secrets.token_hex(16)
+          a, b = folder + "/a.txt", folder + "/b.txt"
+          def connect():
+              f = ftplib.FTP(timeout=10)
+              f.connect(host, 21)
+              f.login(host.split(".")[0], password)
+              f.cwd(root)
+              if f.pwd().rstrip("/") != root:
+                  raise RuntimeError("Wrong directory")
+              return f
+          def verify(path, expected):
+              buf = io.BytesIO()
+              def take(data):
+                  if buf.tell()+len(data) > len(expected):
+                      raise ValueError()
+                  buf.write(data)
+              f.retrbinary("RETR "+path, take)
+              if buf.getvalue() != expected:
+                  raise ValueError()
+          def failure(step,e):
+              code = str(e)[:3] if isinstance(e,ftplib.Error) else ""
+              print(step, type(e).__name__, code if code.isdigit() else "")
+          phase = "connect and cwd"
+          made = False
+          f = None
+          ok = False
           try:
-              ftp.connect(host, 21)
-              phase = "login"
-              ftp.login(host.split(".")[0], password)
-              print("Login succeeded")
-              phase = "PWD"
-              ftp.pwd()
-              print("PWD succeeded")
-              phase = "QUIT"
-              ftp.quit()
-          except Exception as exc:
-              code = str(exc)[:3] if isinstance(exc, ftplib.Error) else ""
-              sys.exit(phase + " failed: " + type(exc).__name__ + (" " + code if code.isdigit() else ""))
+              f = connect()
+              phase = "mkdir"
+              print("Temporary path",folder,flush=True)
+              f.mkd(folder)
+              made = True
+              print("PASS mkdir")
+              for phase,data in [("upload",b""),("overwrite",b"temporary test\n")]:
+                  f.storbinary("STOR "+a,io.BytesIO(data))
+                  print("PASS",phase)
+                  phase += " readback"
+                  verify(a,data)
+                  print("PASS",phase)
+              phase = "rename"
+              f.rename(a,b)
+              verify(b,data)
+              print("PASS rename and readback")
+              phase = "delete"
+              f.delete(b)
+              print("PASS delete")
+              phase = "rmdir"
+              f.rmd(folder)
+              made = False
+              print("PASS rmdir")
+              phase = "absence"
+              try:
+                  f.cwd(folder)
+              except ftplib.error_perm as e:
+                  if not str(e).startswith("550"):
+                      raise
+                  print("PASS removed directory inaccessible (550)")
+                  ok = True
+          except Exception as e:
+              failure(phase,e)
           finally:
-              ftp.close()
+              if f:
+                  f.close()
+              if made:
+                  try:
+                      f = connect()
+                      for path in (a,b):
+                          try:
+                              f.delete(path)
+                          except ftplib.error_perm:
+                              pass
+                      f.rmd(folder)
+                      print("PASS fallback cleanup")
+                  except Exception as e:
+                      failure("Cleanup incomplete",e)
+                  finally:
+                      if f:
+                          f.close()
+          if not ok:
+              sys.exit(1)
