@@ -39,7 +39,7 @@ jobs:
               s.settimeout(8)
               seq,p=recvpacket(s)
               if not p or p[0]!=10: raise RuntimeError("not MySQL protocol 10 greeting")
-              i=p.index(b"\\x00",1)+1
+              i=p.index(bytes([0]),1)+1
               version=p[1:i-1].decode("ascii","replace")
               i+=4+8+1
               low=struct.unpack("<H",p[i:i+2])[0]; i+=2
